@@ -24,7 +24,15 @@ def find_table(book, title=None):
         if title is not None and sheet.title != title:
             continue
         sheet.reset_dimensions()
+        # Список кафедры без заголовков: A — номер, B — ПІБ, C и D — почта.
+        roster_title = False
         for number, row in enumerate(sheet.iter_rows(values_only=True), 1):
+            if number == 2:
+                roster_title = any("список студентів" in clean(v).casefold() for v in row)
+            if number >= 4 and roster_title and len(row) >= 2:
+                if clean(row[0]).isdecimal() and clean(row[1]):
+                    matches.append((sheet, 3, 1, False, [2, 3], True))
+                    break
             headers = [re.sub(r"[\W_]", "", clean(v).casefold()) for v in row]
             surnames = [i for i, h in enumerate(headers)
                         if h in {"прізвище", "прізвищестудента", "фамилия", "surname", "lastname"}]
@@ -35,7 +43,7 @@ def find_table(book, title=None):
             if len(names) == 1 and len(emails) == 2:
                 data = sheet.iter_rows(min_row=number + 1, values_only=True)
                 if any(len(r) > names[0] and clean(r[names[0]]) for r in data):
-                    matches.append((sheet, number, names[0], bool(surnames), emails))
+                    matches.append((sheet, number, names[0], bool(surnames), emails, False))
                 break
 
     if len(matches) > 1:
@@ -64,6 +72,7 @@ def main():
     writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
     try:
         with closing(load_workbook(args.xlsx, read_only=True, data_only=True)) as book:
+            numbered = False
             if args.columns:
                 if args.sheet not in book.sheetnames:
                     raise ValueError(f"Листы: {', '.join(book.sheetnames)}")
@@ -75,8 +84,10 @@ def main():
                 header = args.start_row - 1
                 separate = not args.pib
             else:
-                sheet, header, name, separate, emails = find_table(book, args.sheet)
+                sheet, header, name, separate, emails, numbered = find_table(book, args.sheet)
             for row in sheet.iter_rows(min_row=header + 1, max_col=max(name, *emails) + 1, values_only=True):
+                if numbered and not clean(row[0]).isdecimal():
+                    continue
                 surname = clean(row[name])
                 if not surname:
                     continue
