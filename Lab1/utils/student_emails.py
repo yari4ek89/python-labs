@@ -1,18 +1,13 @@
-import argparse
-import csv
 import re
-import sys
 from contextlib import closing
 from zipfile import BadZipFile
+import pandas as pd
 
 from openpyxl import load_workbook
-from openpyxl.utils import column_index_from_string
 from openpyxl.utils.exceptions import InvalidFileException
-
 
 def clean(value):
     return "" if value is None else " ".join(str(value).split())
-
 
 def find_table(book, title=None):
     if title is not None and title not in book.sheetnames:
@@ -52,48 +47,24 @@ def find_table(book, title=None):
     return matches[0]
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("xlsx", help="Шлях до списку студентів (.xlsx)")
-    parser.add_argument("--sheet", help="Назва листа")
-    parser.add_argument("--columns", nargs=3, metavar=("NAME", "EMAIL1", "EMAIL2"),
-                        help="Букви стовпчиків в Excel, наприклад B F G")
-    parser.add_argument("--start-row", type=int, help="Номер першого рядка зі студентами")
-    parser.add_argument("--pib", action="store_true", help="В першому вказаному стовпчику ПІБ")
-    args = parser.parse_args()
-    if args.columns:
-        if not args.sheet or not args.start_row or args.start_row < 1:
-            parser.error("Для --columns укажіть --sheet і --start-row (від 1)")
-    elif args.start_row is not None or args.pib:
-        parser.error("--start-row і --pib потребують --columns")
-    writer = csv.writer(sys.stdout, delimiter="\t", lineterminator="\n")
+def read_students_email(path):
     try:
-        with closing(load_workbook(args.xlsx, read_only=True, data_only=True)) as book:
+        with closing(load_workbook(path, read_only=True, data_only=True)) as book:
             numbered = False
-            if args.columns:
-                if args.sheet not in book.sheetnames:
-                    raise ValueError(f"Листи: {', '.join(book.sheetnames)}")
-                sheet = book[args.sheet]
-                sheet.reset_dimensions()
-                name, *emails = [column_index_from_string(c) - 1 for c in args.columns]
-                if len({name, *emails}) != 3:
-                    raise ValueError("Укажіть три різні стовпчики")
-                header = args.start_row - 1
-                separate = not args.pib
-            else:
-                sheet, header, name, separate, emails, numbered = find_table(book, args.sheet)
+            sheet, header, name, separate, emails, numbered = find_table(book)
+            
+            students = []
             for row in sheet.iter_rows(min_row=header + 1, max_col=max(name, *emails) + 1, values_only=True):
                 if numbered and not clean(row[0]).isdecimal():
                     continue
                 surname = clean(row[name])
                 if not surname:
                     continue
-                if not separate:
-                    surname = surname.split(",", 1)[0].split(" ", 1)[0]
-                writer.writerow([surname, clean(row[emails[0]]), clean(row[emails[1]])])
+                students.append({
+                    "П.І.Б": clean(row[name]),
+                    "Email1": clean(row[emails[0]]),
+                    "Email2": clean(row[emails[1]])
+                })
+            return pd.DataFrame(students)
     except (OSError, BadZipFile, InvalidFileException, ValueError) as error:
-        parser.error(str(error))
-
-
-if __name__ == "__main__":
-    main()
+        raise error
