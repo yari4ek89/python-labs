@@ -61,7 +61,7 @@ def read_students_email(path):
                 if not surname:
                     continue
                 students.append({
-                    "П.І.Б": clean(row[name]),
+                    "П.І.Б.": clean(row[name]),
                     "Email1": clean(row[emails[0]]),
                     "Email2": clean(row[emails[1]])
                 })
