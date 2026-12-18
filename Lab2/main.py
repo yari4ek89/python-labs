@@ -50,8 +50,10 @@ class Perceptron:
         rng = np.random.default_rng(seed)
         self.w1 = rng.uniform(-0.5, 0.5, (4, hidden_neurons))
         self.b1 = np.zeros(hidden_neurons)
-        self.w2 = rng.uniform(-0.5, 0.5, (hidden_neurons, 1))
-        self.b2 = np.zeros(1)
+        self.w2 = rng.uniform(-0.5, 0.5, (hidden_neurons, 3))
+        self.b2 = np.zeros(3)
+        self.w3 = rng.uniform(-0.5, 0.5, (3, 1))
+        self.b3 = np.zeros(1)
 
     @staticmethod
     def sigmoid(z):
@@ -59,20 +61,24 @@ class Perceptron:
 
     def forward(self, x):
         hidden = self.sigmoid(x @ self.w1 + self.b1)
-        output = self.sigmoid(hidden @ self.w2 + self.b2)
-        return hidden, output
+        hidden2 = self.sigmoid(hidden @ self.w2 + self.b2)
+        output = self.sigmoid(hidden2 @ self.w3 + self.b3)
+        return hidden, hidden2, output
 
     def predict(self, x):
-        return self.forward(x)[1]
+        return self.forward(x)[2]
 
-    def backward(self, x, y, hidden, output):
+    def backward(self, x, y, hidden, hidden2, output):
         delta_out = (2 / len(x)) * (output - y) * output * (1 - output)
-        delta_hidden = (delta_out @ self.w2.T) * hidden * (1 - hidden)
+        delta_hidden2 = (delta_out @ self.w3.T) * hidden2 * (1 - hidden2)
+        delta_hidden = (delta_hidden2 @ self.w2.T) * hidden * (1 - hidden)
         dw1 = x.T @ delta_hidden
         db1 = delta_hidden.sum(axis=0)
-        dw2 = hidden.T @ delta_out
-        db2 = delta_out.sum(axis=0)
-        return dw1, db1, dw2, db2
+        dw2 = hidden.T @ delta_hidden2
+        db2 = delta_hidden2.sum(axis=0)
+        dw3 = hidden2.T @ delta_out
+        db3 = delta_out.sum(axis=0)
+        return dw1, db1, dw2, db2, dw3, db3
 
     def fit(self, x, y, learning_rate, max_epochs, target_mse, seed=42):
         rng = np.random.default_rng(seed)
@@ -84,12 +90,14 @@ class Perceptron:
             for start in range(0, len(x), batch_size):
                 batch = indices[start:start + batch_size]
                 x_batch, y_batch = x[batch], y[batch]
-                hidden, output = self.forward(x_batch)
-                dw1, db1, dw2, db2 = self.backward(x_batch, y_batch, hidden, output)
+                hidden, hidden2, output = self.forward(x_batch)
+                dw1, db1, dw2, db2, dw3, db3 = self.backward(x_batch, y_batch, hidden, hidden2, output)
                 self.w1 -= learning_rate * dw1
                 self.b1 -= learning_rate * db1
                 self.w2 -= learning_rate * dw2
                 self.b2 -= learning_rate * db2
+                self.w3 -= learning_rate * dw3
+                self.b3 -= learning_rate * db3
 
             error = mse(y, self.predict(x))
             history.append(error)
@@ -193,7 +201,7 @@ def main():
     test_error = mse(y_test, y_pred)
     baseline_error = mse(y_test, train[:, 4:].mean())
 
-    print(f"Архітектура: 4–{args.hidden}–1")
+    print(f"Архітектура: 4–{args.hidden}-3–1")
     print(f"Рядків: {len(train) + len(test)} | Навчання: {len(train)} | Тест: {len(test)}")
     print(f"Навчальна MSE: {initial_error:.6f} → {history[-1]:.6f}")
     reason = "досягнуто порога MSE" if history[-1] <= args.target_mse else "досягнуто ліміту епох"
