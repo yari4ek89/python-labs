@@ -78,6 +78,7 @@ class Perceptron:
         rng = np.random.default_rng(seed)
         history = []
         batch_size = 128
+        step_epoch = 50
         for _ in range(max_epochs):
             indices = rng.permutation(len(x))
             for start in range(0, len(x), batch_size):
@@ -92,6 +93,8 @@ class Perceptron:
 
             error = mse(y, self.predict(x))
             history.append(error)
+            if len(history) % step_epoch == 0:
+                print(f"Епоха {len(history)}: навчальна MSE = {history[-1]}")
             if error <= target_mse:
                 break
         return history
